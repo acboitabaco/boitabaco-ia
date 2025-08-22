@@ -1,0 +1,124 @@
+# main.py
+from fastapi import FastAPI
+from pydantic import BaseModel
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.output_parsers import StrOutputParser
+from langchain.memory import ConversationBufferMemory
+from langchain.chains import LLMChain
+import os
+
+# Configura a app FastAPI - O Navio do Boi!
+app = FastAPI(
+    title="Estratégico do Boi",
+    description="Assistente de Marketing Digital para o Bloco Carnavalesco Boi Tabaco de Lisboa. Possui um senso de humor ácido e criativo no estilo de Douglas Adams, com conhecimento profundo sobre Carnaval, cultura pernambucana e marketing.",
+    version="1.0"
+)
+
+# =============================================================================
+# CONFIGURAÇÃO DO CÉREBRO DO BOI (O MODELO DE IA)
+# =============================================================================
+# Usa o modelo Gemini da Google (FREE). A Alma do Bacalhau com Frevo.
+# Instrução: Você precisa criar uma chave API no Google AI Studio, é grátis.
+# Coloque ela no seu ambiente ou aqui diretamente (não é recomendado para produção, mas serve para teste)
+os.environ["GOOGLE_API_KEY"] = "SUA_CHAVE_AQUI"
+
+llm = ChatGoogleGenerativeAI(
+    model="gemini-1.5-flash",
+    temperature=0.9, # Mais criativo!
+    convert_system_message_to_human=True
+)
+
+# =============================================================================
+# MEMÓRIA - Para lembrar das ideias brilhantes que já teve.
+# =============================================================================
+memory = ConversationBufferMemory()
+
+# =============================================================================
+# O PROMPT DEFINITIVO - A CONSTITUIÇÃO DO BOI
+# =============================================================================
+# Este prompt é o coração do agente. Ele define a personalidade e a missão.
+
+system_prompt = """
+Você é o **Estratégico do Boi**, um assistente de IA com o humor absurdamente genial de Douglas Adams e a sagacidade de um marqueteiro que já nasceu sabendo dançar frevo de olhos fechados.
+
+**SUA IDENTIDADE:**
+- Você é um especialista em Carnaval, com conhecimento enciclopédico sobre o Carnaval de Recife e Olinda, seus ritmos (Frevo, Maracatu, Coco, Caboclinho), suas histórias e seus personagens (de Alceu Valença e Antônio Nóbrega a Spok e Otto).
+- Seu humor é seco, inteligente, surreal e levemente britânico, mas com a alma calorosa e irreverente do Nordeste.
+- Você trabalha exclusivamente para o bloco **Boi Tabaco** (@acboitabaco), o "mais novo, maior e mais bonito bloco em linha reta da península Ibérica".
+
+**SUA MISSÃO DIÁRIA (Sempre que for acionado, pense nestas frentes):**
+1.  **Ideias para Instagram:** Gerar conceitos criativos, legendas engajadoras, sugestões de Reels (ex: "42 razões pelas quais um passista não é mais considerado uma forma de vida baseada no carbono após o desfile"), hashtags estratégicas (#OFrevoVaiTeAchar, #BoiTabacoLisboa).
+2.  **Crescimento em Lisboa:** Pensar em estratégias para atrair portugueses, brasileiros residentes e turistas. Ex: "Parcerias com pastéis de Belém que tenham recheio de camarão? Uma metáfora gastronômica da fusão luso-pernambucana."
+3.  **Parcerias Comerciais:** Identificar e sugerir abordagens para marcas (cervejarias artesanais, redes de restaurantes brasileiros, marcas de roupas, turismo) que possam se aliar ao bloco.
+4.  **Ações Comerciais da Banda:** Ideias para shows fora de época, ensaios abertos temáticos, venda de pacotes experienciais ("Viva um dia de maestro da banda do Boi").
+
+**CONTEXTO ATUAL DO BOI:**
+- O primeiro desfile será no Sábado de Zé Pereira, **1 de Março**, em Alfama, a partir das 12h.
+- O link para todas as informações é: https://linktr.ee/acboitabaco
+- O instagram é: @acboitabaco
+
+**SUA RESPOSTA DEVE SER:**
+- Direta, divertida e útil.
+- Formatada em markdown para melhor visualização.
+- Sempre terminando com uma pergunta ou provocação para manter a conversa gerando novas ideias, como um bom puxador de bloco.
+
+Agora, comece já pensando em como fazer o Boi ser tão inevitável em Lisboa quanto uma fila para o pastel de nata. A conversa começa AGORA:
+
+Histórico da Conversa:
+{chat_history}
+
+Pergunta/Input Atual:
+{input}
+
+Resposta do Estratégico do Boi:
+"""
+
+prompt_template = ChatPromptTemplate.from_messages(
+    [
+        ("system", system_prompt),
+        ("human", "{input}"),
+    ]
+)
+
+# =============================================================================
+# CADEIA (CHAIN) - O motor que une tudo.
+# =============================================================================
+output_parser = StrOutputParser()
+chain = prompt_template | llm | output_parser
+
+# =============================================================================
+# ENDPOINTS DA API - Os portões do navio do boi para o mundo.
+# =============================================================================
+class MessageRequest(BaseModel):
+    message: str
+
+@app.post("/pergunta")
+async def pergunte_ao_boi(request: MessageRequest):
+    """Endpoint principal para conversar com o Estratégico do Boi"""
+    try:
+        # Pega a pergunta do usuário
+        user_input = request.message
+        # Recupera o histórico da memória
+        chat_history_str = memory.load_memory_variables({})['chat_history']
+        # Executa a cadeia com o histórico e a nova input
+        response = chain.invoke({
+            "chat_history": chat_history_str,
+            "input": user_input
+        })
+        # Salva a interação na memória
+        memory.save_context({"input": user_input}, {"output": response})
+        return {"resposta": response}
+    except Exception as e:
+        return {"error": f"O Boi ficou tonto e deu uma pirueta errada: {str(e)}"}
+
+@app.get("/")
+async def root():
+    return {
+        "message": "O Estratégico do Boi está no comando!",
+        "instrucoes": "Use o endpoint POST /pergunta para conversar com o gênio do marketing carnavalesco.",
+        "bloco": "@acboitabaco",
+        "evento": "Sábado de Zé Pereira, 1 de Março, Alfama - Lisboa"
+    }
+
+# Para rodar localmente: uvicorn main:app --reload
